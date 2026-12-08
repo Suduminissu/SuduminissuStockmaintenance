@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockPulse — Cross-Web Inventory & Stock Maintenance</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for clean SaaS feel */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Smooth modal fade */
+        .modal-backdrop {
+            transition: opacity 0.2s ease-out;
+        }
+        .modal-panel {
+            transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap items-center justify-between h-auto py-3 md:h-16 md:py-0 gap-3">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-3">
+                    <div class="bg-brand-600 text-white p-2 rounded-xl shadow-sm">
+                        <i data-lucide="boxes" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900 tracking-tight leading-none">StockPulse</h1>
+                        <span class="text-xs text-slate-500 font-medium">Cross-Web Inventory Hub</span>
+                    </div>
+                </div>
+
+                <!-- Cross-Web Utility Actions (Export, Import, Reset) -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition shadow-2xs" title="Download inventory as CSV for another device">
+                        <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+                        <span>Export CSV</span>
+                    </button>
+
+                    <label class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition shadow-2xs cursor-pointer" title="Import inventory CSV from another browser">
+                        <i data-lucide="upload" class="w-4 h-4 text-slate-500"></i>
+                        <span>Import CSV</span>
+                        <input type="file" id="csvFileInput" accept=".csv" class="hidden" onchange="handleCSVImport(event)">
+                    </label>
+
+                    <button onclick="openConfirmResetModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition" title="Restore sample inventory data">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Reset Demo</span>
+                    </button>
+
+                    <button onclick="openProductModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-brand-600 rounded-lg hover:bg-brand-700 transition shadow-sm ml-1">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Add Product</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. Dashboard Overview KPI Cards -->
+        <section aria-label="Dashboard Overview" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Products -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Products</p>
+                    <p id="kpiTotalProducts" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                    <p id="kpiTotalUnits" class="text-xs text-slate-500 mt-1">0 total units in warehouse</p>
+                </div>
+                <div class="p-3 bg-indigo-50 text-brand-600 rounded-xl">
+                    <i data-lucide="package" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Total Stock Value -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Stock Value</p>
+                    <p id="kpiTotalValue" class="text-2xl font-bold text-slate-900 mt-1">$0.00</p>
+                    <p class="text-xs text-emerald-600 font-medium mt-1 flex items-center gap-1">
+                        <i data-lucide="trending-up" class="w-3.5 h-3.5"></i> Asset valuation
+                    </p>
+                </div>
+                <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                    <i data-lucide="dollar-sign" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Low Stock Alerts -->
+            <div onclick="quickFilterStatus('LOW')" class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer hover:border-amber-300 transition group">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 group-hover:text-amber-700">Low Stock Alerts</p>
+                    <p id="kpiLowStock" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+                    <p class="text-xs text-slate-500 mt-1">At or below reorder level</p>
+                </div>
+                <div class="p-3 bg-amber-50 text-amber-600 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Out of Stock Items -->
+            <div onclick="quickFilterStatus('OUT')" class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer hover:border-rose-300 transition group">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 group-hover:text-rose-700">Out of Stock</p>
+                    <p id="kpiOutOfStock" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+                    <p class="text-xs text-slate-500 mt-1">Requires immediate restock</p>
+                </div>
+                <div class="p-3 bg-rose-50 text-rose-600 rounded-xl">
+                    <i data-lucide="package-x" class="w-6 h-6"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Navigation Tabs -->
+        <div class="border-b border-slate-200 flex items-center justify-between flex-wrap gap-3">
+            <nav class="flex space-x-6" aria-label="Tabs">
+                <button id="tabInventoryBtn" onclick="switchTab('inventory')" class="border-brand-600 text-brand-600 whitespace-nowrap py-3 px-1 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
+                    <i data-lucide="layers" class="w-4 h-4"></i>
+                    <span>Inventory Stock</span>
+                    <span id="badgeInventoryCount" class="bg-brand-100 text-brand-700 py-0.5 px-2 rounded-full text-xs font-bold">0</span>
+                </button>
+                <button id="tabAuditBtn" onclick="switchTab('audit')" class="border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition">
+                    <i data-lucide="history" class="w-4 h-4"></i>
+                    <span>Stock Movement & Audit Log</span>
+                    <span id="badgeAuditCount" class="bg-slate-200 text-slate-700 py-0.5 px-2 rounded-full text-xs font-bold">0</span>
+                </button>
+            </nav>
+
+            <div class="text-xs text-slate-500 flex items-center gap-1.5 pb-2 sm:pb-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                <span>Auto-saved to browser storage</span>
+            </div>
+        </div>
+
+        <!-- TAB 1: INVENTORY MANAGEMENT VIEW -->
+        <section id="viewInventory" class="space-y-4">
+            <!-- Search & Filters Bar -->
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                <!-- Search Input -->
+                <div class="relative flex-1 max-w-md">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="searchInput" oninput="renderInventoryTable()" placeholder="Search by SKU, product name, or category..." class="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                </div>
+
+                <!-- Filters -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2 flex-1 sm:flex-initial">
+                        <label for="categoryFilter" class="text-xs font-medium text-slate-500 whitespace-nowrap">Category:</label>
+                        <select id="categoryFilter" onchange="renderInventoryTable()" class="w-full sm:w-44 text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="ALL">All Categories</option>
+                        </select>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-1 sm:flex-initial">
+                        <label for="statusFilter" class="text-xs font-medium text-slate-500 whitespace-nowrap">Status:</label>
+                        <select id="statusFilter" onchange="renderInventoryTable()" class="w-full sm:w-40 text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="ALL">All Statuses</option>
+                            <option value="IN_STOCK">In Stock</option>
+                            <option value="LOW">Low Stock</option>
+                            <option value="OUT">Out of Stock</option>
+                        </select>
+                    </div>
+
+                    <button id="clearFiltersBtn" onclick="clearFilters()" class="hidden text-xs font-medium text-brand-600 hover:text-brand-800 px-2 py-2">
+                        Clear Filters
+                    </button>
+                </div>
+            </div>
+
+            <!-- Inventory Table Card -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-left">
+                        <thead class="bg-slate-50/80">
+                            <tr>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">SKU</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Product Name</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Category</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Unit Price</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider text-center">Current Stock</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider text-center">Reorder Lvl</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Total Value</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Quick Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventoryTableBody" class="divide-y divide-slate-200 bg-white text-sm">
+                            <!-- Rows injected dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyInventoryState" class="hidden py-12 px-4 text-center">
+                    <div class="mx-auto w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+                        <i data-lucide="search-x" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-slate-900">No matching inventory items</h3>
+                    <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Try adjusting your search query or filters, or add a new product to your catalog.</p>
+                    <button onclick="clearFilters()" class="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-600 bg-brand-50 rounded-lg hover:bg-brand-100 transition">
+                        Reset Search & Filters
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: STOCK MOVEMENT & AUDIT LOG VIEW -->
+        <section id="viewAudit" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Stock Movement Audit Trail</h2>
+                    <p class="text-xs text-slate-500">Chronological log of all stock additions, deductions, edits, and adjustments.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <select id="auditTypeFilter" onchange="renderAuditTable()" class="text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="ALL">All Movements</option>
+                        <option value="IN">Stock IN (+)</option>
+                        <option value="OUT">Stock OUT (-)</option>
+                        <option value="ADJUST">Adjustment / Edit</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-left">
+                        <thead class="bg-slate-50/80">
+                            <tr>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Timestamp</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">SKU</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Product Name</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Type</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Qty Changed</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Resulting Stock</th>
+                                <th scope="col" class="px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Reason / Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditTableBody" class="divide-y divide-slate-200 bg-white text-sm">
+                            <!-- Logs injected dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="emptyAuditState" class="hidden py-12 px-4 text-center">
+                    <div class="mx-auto w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+                        <i data-lucide="clipboard-list" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-slate-900">No movement records found</h3>
+                    <p class="text-xs text-slate-500 mt-1">Stock adjustments and new inventory entries will automatically appear here.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL 1: ADD / EDIT PRODUCT MODAL -->
+    <div id="productModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="productModalTitle" role="dialog" aria-modal="true">
+        <div class="flex items-end sm:items-center justify-center min-h-screen p-4 text-center sm:p-0">
+            <div onclick="closeProductModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+
+            <div class="relative bg-white rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:max-w-lg w-full border border-slate-200">
+                <form id="productForm" onsubmit="handleProductSubmit(event)">
+                    <div class="bg-white px-6 pt-5 pb-4">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <h3 id="productModalTitle" class="text-lg font-bold text-slate-900">Add New Product</h3>
+                            <button type="button" onclick="closeProductModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                                <i data-lucide="x" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+
+                        <input type="hidden" id="editProductId">
+
+                        <div class="mt-4 space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="prodSku" class="block text-xs font-semibold text-slate-700 mb-1">SKU Code *</label>
+                                    <input type="text" id="prodSku" required placeholder="e.g. ELEC-104" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 uppercase">
+                                </div>
+                                <div>
+                                    <label for="prodCategory" class="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
+                                    <input type="text" id="prodCategory" list="categorySuggestions" required placeholder="e.g. Electronics" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                                    <datalist id="categorySuggestions">
+                                        <option value="Electronics">
+                                        <option value="Office Supplies">
+                                        <option value="Peripherals">
+                                        <option value="Networking">
+                                        <option value="Furniture">
+                                        <option value="Packaging">
+                                    </datalist>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="prodName" class="block text-xs font-semibold text-slate-700 mb-1">Product Name *</label>
+                                <input type="text" id="prodName" required placeholder="e.g. Ergonomic Wireless Mouse" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label for="prodPrice" class="block text-xs font-semibold text-slate-700 mb-1">Unit Price ($) *</label>
+                                    <input type="number" id="prodPrice" step="0.01" min="0" required placeholder="0.00" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                                </div>
+                                <div>
+                                    <label for="prodStock" class="block text-xs font-semibold text-slate-700 mb-1">Current Stock *</label>
+                                    <input type="number" id="prodStock" step="1" min="0" required placeholder="0" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                                </div>
+                                <div>
+                                    <label for="prodReorder" class="block text-xs font-semibold text-slate-700 mb-1">Reorder Level *</label>
+                                    <input type="number" id="prodReorder" step="1" min="0" required placeholder="10" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-50 px-6 py-3.5 flex flex-row-reverse gap-2 border-t border-slate-200">
+                        <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 rounded-lg hover:bg-brand-700 transition shadow-xs">
+                            Save Product
+                        </button>
+                        <button type="button" onclick="closeProductModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: STOCK MOVEMENT (IN / OUT / ADJUST) MODAL -->
+    <div id="movementModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="movementModalTitle" role="dialog" aria-modal="true">
+        <div class="flex items-end sm:items-center justify-center min-h-screen p-4 text-center sm:p-0">
+            <div onclick="closeMovementModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+
+            <div class="relative bg-white rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:max-w-md w-full border border-slate-200">
+                <form id="movementForm" onsubmit="handleMovementSubmit(event)">
+                    <div class="bg-white px-6 pt-5 pb-4">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <h3 id="movementModalTitle" class="text-lg font-bold text-slate-900">Record Stock Movement</h3>
+                            <button type="button" onclick="closeMovementModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                                <i data-lucide="x" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+
+                        <input type="hidden" id="moveProductId">
+
+                        <!-- Selected Product Summary Banner -->
+                        <div class="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                            <div>
+                                <span id="moveSkuBadge" class="text-xs font-mono font-semibold text-brand-600 bg-brand-50 px-2 py-0.5 rounded">SKU</span>
+                                <p id="moveProductName" class="text-sm font-semibold text-slate-900 mt-1">Product Name</p>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-xs text-slate-500 block">Available</span>
+                                <span id="moveCurrentStock" class="text-lg font-bold text-slate-900">0</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 space-y-4">
+                            <!-- Movement Type Selector -->
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Movement Type *</label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="moveType" value="IN" class="peer sr-only" checked onchange="updateReasonSuggestions()">
+                                        <div class="text-center py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 peer-checked:bg-emerald-50 peer-checked:border-emerald-500 peer-checked:text-emerald-700 transition">
+                                            + Stock IN
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="moveType" value="OUT" class="peer sr-only" onchange="updateReasonSuggestions()">
+                                        <div class="text-center py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 peer-checked:bg-rose-50 peer-checked:border-rose-500 peer-checked:text-rose-700 transition">
+                                            - Stock OUT
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="moveType" value="ADJUST" class="peer sr-only" onchange="updateReasonSuggestions()">
+                                        <div class="text-center py-2 px-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 peer-checked:bg-amber-50 peer-checked:border-amber-500 peer-checked:text-amber-700 transition">
+                                            = Set Exact
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="moveQuantity" id="moveQtyLabel" class="block text-xs font-semibold text-slate-700 mb-1">Quantity to Add *</label>
+                                <input type="number" id="moveQuantity" min="1" step="1" required value="1" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-semibold">
+                            </div>
+
+                            <div>
+                                <label for="moveReason" class="block text-xs font-semibold text-slate-700 mb-1">Reason / Audit Note *</label>
+                                <select id="moveReasonSelect" onchange="syncReasonInput()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 mb-2 bg-slate-50">
+                                    <!-- Populated dynamically -->
+                                </select>
+                                <input type="text" id="moveNotes" placeholder="Optional reference # or additional details..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-50 px-6 py-3.5 flex flex-row-reverse gap-2 border-t border-slate-200">
+                        <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-brand-600 rounded-lg hover:bg-brand-700 transition shadow-xs">
+                            Confirm Movement
+                        </button>
+                        <button type="button" onclick="closeMovementModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: CONFIRMATION MODAL (Delete Product or Reset Demo Data) -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="flex items-end sm:items-center justify-center min-h-screen p-4 text-center sm:p-0">
+            <div onclick="closeConfirmModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+
+            <div class="relative bg-white rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:max-w-md w-full border border-slate-200 p-6">
+                <div class="flex items-start gap-4">
+                    <div class="p-2.5 rounded-full bg-rose-100 text-rose-600 shrink-0">
+                        <i data-lucide="alert-circle" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h3 id="confirmTitle" class="text-base font-bold text-slate-900">Confirm Action</h3>
+                        <p id="confirmMessage" class="text-sm text-slate-600 mt-1">Are you sure you want to proceed?</p>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-2">
+                    <button type="button" onclick="closeConfirmModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">
+                        Cancel
+                    </button>
+                    <button type="button" id="confirmActionBtn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 transition">
+                        Confirm
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- APPLICATION LOGIC -->
+    <script>
+        // ==========================================
+        // 1. STATE & INITIAL SAMPLE DATA
+        // ==========================================
+        const STORAGE_KEYS = {
+            PRODUCTS: 'stockpulse_products_v1',
+            LOGS: 'stockpulse_audit_logs_v1'
+        };
+
+        const DEFAULT_PRODUCTS = [
+            { id: 'p-101', sku: 'TECH-001', name: 'UltraWide 34" Curved Monitor', category: 'Electronics', price: 449.99, stock: 18, reorderLevel: 8 },
+            { id: 'p-102', sku: 'PERIPH-014', name: 'Mechanical Tactile Keyboard (RGB)', category: 'Peripherals', price: 119.50, stock: 6, reorderLevel: 10 },
+            { id: 'p-103', sku: 'PERIPH-022', name: 'Ergonomic Wireless Vertical Mouse', category: 'Peripherals', price: 54.00, stock: 34, reorderLevel: 12 },
+            { id: 'p-104', sku: 'NET-108', name: 'Wi-Fi 6E Enterprise Access Point', category: 'Networking', price: 229.00, stock: 0, reorderLevel: 5 },
+            { id: 'p-105', sku: 'OFF-305', name: 'Heavy-Duty Ergonomic Mesh Chair', category: 'Furniture', price: 320.00, stock: 11, reorderLevel: 5 },
+            { id: 'p-106', sku: 'ACC-410', name: 'USB-C Thunderbolt 4 Docking Station', category: 'Electronics', price: 189.99, stock: 4, reorderLevel: 6 },
+            { id: 'p-107', sku: 'SUP-501', name: 'Thermal Shipping Labels (Roll of 500)', category: 'Packaging', price: 18.75, stock: 62, reorderLevel: 20 },
+            { id: 'p-108', sku: 'NET-115', name: '24-Port Gigabit Managed Switch', category: 'Networking', price: 175.00, stock: 0, reorderLevel: 4 }
+        ];
+
+        const DEFAULT_LOGS = [
+            { id: 'l-1', timestamp: new Date(Date.now() - 86400000 * 2).toISOString(), sku: 'TECH-001', productName: 'UltraWide 34" Curved Monitor', type: 'IN', qtyChanged: 20, resultingStock: 20, notes: 'Initial Q4 warehouse restock' },
+            { id: 'l-2', timestamp: new Date(Date.now() - 86400000 * 1.5).toISOString(), sku: 'TECH-001', productName: 'UltraWide 34" Curved Monitor', type: 'OUT', qtyChanged: -2, resultingStock: 18, notes: 'Sale - Corporate Order #4092' },
+            { id: 'l-3', timestamp: new Date(Date.now() - 3600000 * 10).toISOString(), sku: 'NET-108', productName: 'Wi-Fi 6E Enterprise Access Point', type: 'OUT', qtyChanged: -5, resultingStock: 0, notes: 'Sale - Client deployment dispatch' },
+            { id: 'l-4', timestamp: new Date(Date.now() - 3600000 * 3).toISOString(), sku: 'PERIPH-014', productName: 'Mechanical Tactile Keyboard (RGB)', type: 'OUT', qtyChanged: -4, resultingStock: 6, notes: 'Sale - Online store fulfillment' }
+        ];
+
+        let products = [];
+        let auditLogs = [];
+        let activeTab = 'inventory';
+
+        // ==========================================
+        // 2. INITIALIZATION & STORAGE PERSISTENCE
+        // ==========================================
+        function initApp() {
+            loadFromStorage();
+            populateCategoryFilter();
+            renderAll();
+            lucide.createIcons();
+        }
+
+        function loadFromStorage() {
+            try {
+                const storedProducts = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
+                const storedLogs = localStorage.getItem(STORAGE_KEYS.LOGS);
+
+                if (storedProducts) {
+                    products = JSON.parse(storedProducts);
+                } else {
+                    products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+                    saveProducts();
+                }
+
+                if (storedLogs) {
+                    auditLogs = JSON.parse(storedLogs);
+                } else {
+                    auditLogs = JSON.parse(JSON.stringify(DEFAULT_LOGS));
+                    saveLogs();
+                }
+            } catch (e) {
+                console.error('Failed to read from localStorage:', e);
+                products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+                auditLogs = JSON.parse(JSON.stringify(DEFAULT_LOGS));
+            }
+        }
+
+        function saveProducts() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+            } catch (e) {
+                showToast('Storage quota warning: Could not save products locally.', 'error');
+            }
+        }
+
+        function saveLogs() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(auditLogs));
+            } catch (e) {
+                console.error('Could not save audit logs:', e);
+            }
+        }
+
+        function addAuditLog(sku, productName, type, qtyChanged, resultingStock, notes) {
+            const entry = {
+                id: 'log-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+                timestamp: new Date().toISOString(),
+                sku,
+                productName,
+                type, // 'IN' | 'OUT' | 'ADJUST'
+                qtyChanged,
+                resultingStock,
+                notes: notes || 'Manual update'
+            };
+            auditLogs.unshift(entry);
+            // Keep most recent 500 logs to ensure snappy performance
+            if (auditLogs.length > 500) auditLogs.pop();
+            saveLogs();
+        }
+
+        // ==========================================
+        // 3. RENDERING & DASHBOARD CALCULATIONS
+        // ==========================================
+        function renderAll() {
+            updateKPIs();
+            populateCategoryFilter();
+            renderInventoryTable();
+            renderAuditTable();
+            lucide.createIcons();
+        }
+
+        function getStockStatus(product) {
+            if (product.stock <= 0) return 'OUT';
+            if (product.stock <= product.reorderLevel) return 'LOW';
+            return 'IN_STOCK';
+        }
+
+        function updateKPIs() {
+            const totalProducts = products.length;
+            let totalUnits = 0;
+            let totalValue = 0;
+            let lowStockCount = 0;
+            let outOfStockCount = 0;
+
+            products.forEach(p => {
+                totalUnits += Number(p.stock);
+                totalValue += Number(p.stock) * Number(p.price);
+                const status = getStockStatus(p);
+                if (status === 'OUT') outOfStockCount++;
+                else if (status === 'LOW') lowStockCount++;
+            });
+
+            document.getElementById('kpiTotalProducts').textContent = totalProducts.toLocaleString();
+            document.getElementById('kpiTotalUnits').textContent = `${totalUnits.toLocaleString()} total units in warehouse`;
+            document.getElementById('kpiTotalValue').textContent = formatCurrency(totalValue);
+            document.getElementById('kpiLowStock').textContent = lowStockCount.toLocaleString();
+            document.getElementById('kpiOutOfStock').textContent = outOfStockCount.toLocaleString();
+
+            document.getElementById('badgeInventoryCount').textContent = totalProducts;
+            document.getElementById('badgeAuditCount').textContent = auditLogs.length;
+        }
+
+        function populateCategoryFilter() {
+            const select = document.getElementById('categoryFilter');
+            const currentVal = select.value;
+            const categories = [...new Set(products.map(p => p.category.trim()).filter(Boolean))].sort();
+
+            select.innerHTML = '<option value="ALL">All Categories</option>';
+            categories.forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat;
+                opt.textContent = cat;
+                select.appendChild(opt);
+            });
+
+            if (categories.includes(currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        function renderInventoryTable() {
+            const tbody = document.getElementById('inventoryTableBody');
+            const emptyState = document.getElementById('emptyInventoryState');
+            const searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+            const categoryFilter = document.getElementById('categoryFilter').value;
+            const statusFilter = document.getElementById('statusFilter').value;
+
+            // Toggle Clear Filters button visibility
+            const hasActiveFilters = searchQuery !== '' || categoryFilter !== 'ALL' || statusFilter !== 'ALL';
+            document.getElementById('clearFiltersBtn').classList.toggle('hidden', !hasActiveFilters);
+
+            const filtered = products.filter(p => {
+                const matchesSearch = !searchQuery ||
+                    p.sku.toLowerCase().includes(searchQuery) ||
+                    p.name.toLowerCase().includes(searchQuery) ||
+                    p.category.toLowerCase().includes(searchQuery);
+
+                const matchesCategory = categoryFilter === 'ALL' || p.category === categoryFilter;
+                const status = getStockStatus(p);
+                const matchesStatus = statusFilter === 'ALL' || status === statusFilter;
+
+                return matchesSearch && matchesCategory && matchesStatus;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filtered.map(p => {
+                const status = getStockStatus(p);
+                const totalVal = p.price * p.stock;
+
+                let statusBadge = '';
+                if (status === 'OUT') {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Out of Stock</span>`;
+                } else if (status === 'LOW') {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Low Stock</span>`;
+                } else {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>In Stock</span>`;
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition group">
+                        <td class="px-4 py-3.5 whitespace-nowrap font-mono text-xs font-semibold text-slate-600">${escapeHTML(p.sku)}</td>
+                        <td class="px-4 py-3.5 font-medium text-slate-900 min-w-[180px]">${escapeHTML(p.name)}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700">${escapeHTML(p.category)}</span>
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-right text-slate-700 font-medium">${formatCurrency(p.price)}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-center">
+                            <div class="inline-flex items-center gap-1.5 bg-slate-100 rounded-lg p-1">
+                                <button onclick="quickAdjustStock('${p.id}', -1)" ${p.stock <= 0 ? 'disabled' : ''} class="w-6 h-6 flex items-center justify-center rounded-md bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 disabled:pointer-events-none shadow-2xs transition font-bold" title="Quick Stock Out (-1)">-</button>
+                                <span class="w-9 text-center font-bold text-slate-900 text-sm">${p.stock}</span>
+                                <button onclick="quickAdjustStock('${p.id}', 1)" class="w-6 h-6 flex items-center justify-center rounded-md bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-600 shadow-2xs transition font-bold" title="Quick Stock In (+1)">+</button>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-center text-slate-500 text-xs font-medium">${p.reorderLevel}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-right font-semibold text-slate-900">${formatCurrency(totalVal)}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">${statusBadge}</td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-right">
+                            <div class="inline-flex items-center justify-end gap-1">
+                                <button onclick="openMovementModal('${p.id}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg transition" title="Record Stock In / Out with Notes">
+                                    <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+                                    <span>Move</span>
+                                </button>
+                                <button onclick="openProductModal('${p.id}')" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="Edit Product">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="confirmDeleteProduct('${p.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Delete Product">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function renderAuditTable() {
+            const tbody = document.getElementById('auditTableBody');
+            const emptyState = document.getElementById('emptyAuditState');
+            const typeFilter = document.getElementById('auditTypeFilter').value;
+
+            const filteredLogs = auditLogs.filter(log => typeFilter === 'ALL' || log.type === typeFilter);
+
+            if (filteredLogs.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filteredLogs.map(log => {
+                const dateObj = new Date(log.timestamp);
+                const formattedDate = dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+                const formattedTime = dateObj.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+                let typeBadge = '';
+                let qtyDisplay = '';
+
+                if (log.type === 'IN') {
+                    typeBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">STOCK IN</span>`;
+                    qtyDisplay = `<span class="text-emerald-600 font-bold">+${Math.abs(log.qtyChanged)}</span>`;
+                } else if (log.type === 'OUT') {
+                    typeBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">STOCK OUT</span>`;
+                    qtyDisplay = `<span class="text-rose-600 font-bold">-${Math.abs(log.qtyChanged)}</span>`;
+                } else {
+                    typeBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">ADJUST</span>`;
+                    const sign = log.qtyChanged > 0 ? '+' : '';
+                    qtyDisplay = `<span class="text-amber-700 font-bold">${sign}${log.qtyChanged}</span>`;
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
+                            <span class="font-medium text-slate-900">${formattedDate}</span>
+                            <span class="text-slate-400 ml-1">${formattedTime}</span>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap font-mono text-xs font-semibold text-slate-600">${escapeHTML(log.sku)}</td>
+                        <td class="px-4 py-3 font-medium text-slate-900">${escapeHTML(log.productName)}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">${typeBadge}</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-right text-sm">${qtyDisplay}</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-right font-semibold text-slate-800">${log.resultingStock}</td>
+                        <td class="px-4 py-3 text-xs text-slate-600 max-w-xs truncate" title="${escapeHTML(log.notes)}">${escapeHTML(log.notes)}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // 4. TABS & FILTER INTERACTIONS
+        // ==========================================
+        function switchTab(tab) {
+            activeTab = tab;
+            const invBtn = document.getElementById('tabInventoryBtn');
+            const audBtn = document.getElementById('tabAuditBtn');
+            const invView = document.getElementById('viewInventory');
+            const audView = document.getElementById('viewAudit');
+
+            if (tab === 'inventory') {
+                invBtn.className = 'border-brand-600 text-brand-600 whitespace-nowrap py-3 px-1 border-b-2 font-semibold text-sm flex items-center gap-2 transition';
+                audBtn.className = 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition';
+                invView.classList.remove('hidden');
+                audView.classList.add('hidden');
+            } else {
+                audBtn.className = 'border-brand-600 text-brand-600 whitespace-nowrap py-3 px-1 border-b-2 font-semibold text-sm flex items-center gap-2 transition';
+                invBtn.className = 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition';
+                audView.classList.remove('hidden');
+                invView.classList.add('hidden');
+                renderAuditTable();
+            }
+        }
+
+        function quickFilterStatus(status) {
+            switchTab('inventory');
+            document.getElementById('statusFilter').value = status;
+            renderInventoryTable();
+        }
+
+        function clearFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('categoryFilter').value = 'ALL';
+            document.getElementById('statusFilter').value = 'ALL';
+            renderInventoryTable();
+        }
+
+        // ==========================================
+        // 5. STOCK OPERATIONS (ADD, EDIT, DELETE, MOVE)
+        // ==========================================
+        function quickAdjustStock(productId, delta) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            const newStock = product.stock + delta;
+            if (newStock < 0) {
+                showToast('Stock cannot be negative.', 'error');
+                return;
+            }
+
+            product.stock = newStock;
+            saveProducts();
+
+            const moveType = delta > 0 ? 'IN' : 'OUT';
+            const note = delta > 0 ? 'Quick increment (+1) from table' : 'Quick decrement (-1) from table';
+            addAuditLog(product.sku, product.name, moveType, delta, product.stock, note);
+
+            renderAll();
+            showToast(`${product.sku}: Stock updated to ${product.stock}`, 'success');
+        }
+
+        // Add / Edit Modal Handlers
+        function openProductModal(productId = null) {
+            const modal = document.getElementById('productModal');
+            const title = document.getElementById('productModalTitle');
+            const form = document.getElementById('productForm');
+            form.reset();
+
+            if (productId) {
+                const product = products.find(p => p.id === productId);
+                if (!product) return;
+                title.textContent = 'Edit Product Details';
+                document.getElementById('editProductId').value = product.id;
+                document.getElementById('prodSku').value = product.sku;
+                document.getElementById('prodName').value = product.name;
+                document.getElementById('prodCategory').value = product.category;
+                document.getElementById('prodPrice').value = product.price;
+                document.getElementById('prodStock').value = product.stock;
+                document.getElementById('prodReorder').value = product.reorderLevel;
+            } else {
+                title.textContent = 'Add New Product';
+                document.getElementById('editProductId').value = '';
+                document.getElementById('prodReorder').value = 10;
+            }
+
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeProductModal() {
+            document.getElementById('productModal').classList.add('hidden');
+        }
+
+        function handleProductSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('editProductId').value;
+            const sku = document.getElementById('prodSku').value.trim().toUpperCase();
+            const name = document.getElementById('prodName').value.trim();
+            const category = document.getElementById('prodCategory').value.trim();
+            const price = parseFloat(document.getElementById('prodPrice').value);
+            const stock = parseInt(document.getElementById('prodStock').value, 10);
+            const reorderLevel = parseInt(document.getElementById('prodReorder').value, 10);
+
+            // Duplicate SKU validation
+            const duplicate = products.find(p => p.sku.toUpperCase() === sku && p.id !== editId);
+            if (duplicate) {
+                showToast(`SKU "${sku}" already exists in your inventory.`, 'error');
+                return;
+            }
+
+            if (editId) {
+                const index = products.findIndex(p => p.id === editId);
+                if (index !== -1) {
+                    const oldStock = products[index].stock;
+                    const diff = stock - oldStock;
+                    products[index] = { ...products[index], sku, name, category, price, stock, reorderLevel };
+                    saveProducts();
+
+                    if (diff !== 0) {
+                        addAuditLog(sku, name, 'ADJUST', diff, stock, 'Stock count modified during product edit');
+                    } else {
+                        addAuditLog(sku, name, 'ADJUST', 0, stock, 'Product metadata / price updated');
+                    }
+                    showToast(`Updated "${name}" successfully.`, 'success');
+                }
+            } else {
+                const newProduct = {
+                    id: 'p-' + Date.now(),
+                    sku,
+                    name,
+                    category,
+                    price,
+                    stock,
+                    reorderLevel
+                };
+                products.unshift(newProduct);
+                saveProducts();
+                addAuditLog(sku, name, 'IN', stock, stock, 'Initial stock created for new product');
+                showToast(`Added "${name}" to inventory.`, 'success');
+            }
+
+            closeProductModal();
+            renderAll();
+        }
+
+        // Stock Movement Modal Handlers
+        const REASON_OPTIONS = {
+            IN: ['Supplier Restock', 'Customer Return', 'Warehouse Transfer In', 'Production Batch Completed'],
+            OUT: ['Customer Sale / Order', 'Damaged / Defective', 'Internal Use', 'Lost / Shrinkage'],
+            ADJUST: ['Physical Cycle Count Audit', 'System Reconciliation', 'Opening Balance Correction']
+        };
+
+        function openMovementModal(productId) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            document.getElementById('moveProductId').value = product.id;
+            document.getElementById('moveSkuBadge').textContent = product.sku;
+            document.getElementById('moveProductName').textContent = product.name;
+            document.getElementById('moveCurrentStock').textContent = product.stock;
+            document.getElementById('moveQuantity').value = 1;
+            document.getElementById('moveNotes').value = '';
+
+            // Default to IN
+            document.querySelector('input[name="moveType"][value="IN"]').checked = true;
+            updateReasonSuggestions();
+
+            document.getElementById('movementModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeMovementModal() {
+            document.getElementById('movementModal').classList.add('hidden');
+        }
+
+        function updateReasonSuggestions() {
+            const moveType = document.querySelector('input[name="moveType"]:checked').value;
+            const qtyLabel = document.getElementById('moveQtyLabel');
+            const qtyInput = document.getElementById('moveQuantity');
+            const reasonSelect = document.getElementById('moveReasonSelect');
+
+            if (moveType === 'IN') {
+                qtyLabel.textContent = 'Quantity to Add *';
+                qtyInput.min = 1;
+            } else if (moveType === 'OUT') {
+                qtyLabel.textContent = 'Quantity to Deduct *';
+                qtyInput.min = 1;
+            } else {
+                qtyLabel.textContent = 'New Exact Stock Count *';
+                qtyInput.min = 0;
+            }
+
+            reasonSelect.innerHTML = REASON_OPTIONS[moveType].map(r => `<option value="${r}">${r}</option>`).join('');
+        }
+
+        function handleMovementSubmit(e) {
+            e.preventDefault();
+            const productId = document.getElementById('moveProductId').value;
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            const moveType = document.querySelector('input[name="moveType"]:checked').value;
+            const qtyVal = parseInt(document.getElementById('moveQuantity').value, 10);
+            const reasonCategory = document.getElementById('moveReasonSelect').value;
+            const extraNotes = document.getElementById('moveNotes').value.trim();
+            const fullNotes = extraNotes ? `${reasonCategory} — ${extraNotes}` : reasonCategory;
+
+            let newStock = product.stock;
+            let delta = 0;
+
+            if (moveType === 'IN') {
+                if (qtyVal <= 0) return showToast('Enter a quantity greater than 0.', 'error');
+                delta = qtyVal;
+                newStock = product.stock + qtyVal;
+            } else if (moveType === 'OUT') {
+                if (qtyVal <= 0) return showToast('Enter a quantity greater than 0.', 'error');
+                if (qtyVal > product.stock) {
+                    return showToast(`Insufficient stock! Only ${product.stock} units available.`, 'error');
+                }
+                delta = -qtyVal;
+                newStock = product.stock - qtyVal;
+            } else {
+                if (qtyVal < 0) return showToast('Stock count cannot be negative.', 'error');
+                delta = qtyVal - product.stock;
+                newStock = qtyVal;
+            }
+
+            product.stock = newStock;
+            saveProducts();
+            addAuditLog(product.sku, product.name, moveType, delta, newStock, fullNotes);
+
+            closeMovementModal();
+            renderAll();
+            showToast(`Stock movement recorded for ${product.sku}.`, 'success');
+        }
+
+        // Delete & Reset Confirmation Modal
+        function confirmDeleteProduct(productId) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            document.getElementById('confirmTitle').textContent = 'Delete Product';
+            document.getElementById('confirmMessage').textContent = `Are you sure you want to remove "${product.name}" (${product.sku}) from inventory?`;
+
+            const btn = document.getElementById('confirmActionBtn');
+            btn.textContent = 'Delete Product';
+            btn.onclick = () => {
+                products = products.filter(p => p.id !== productId);
+                saveProducts();
+                addAuditLog(product.sku, product.name, 'OUT', -product.stock, 0, 'Product permanently deleted from catalog');
+                closeConfirmModal();
+                renderAll();
+                showToast(`Deleted "${product.name}".`, 'info');
+            };
+
+            document.getElementById('confirmModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function openConfirmResetModal() {
+            document.getElementById('confirmTitle').textContent = 'Reset Demo Inventory';
+            document.getElementById('confirmMessage').textContent = 'This will replace your current inventory and audit history with default sample items. Continue?';
+
+            const btn = document.getElementById('confirmActionBtn');
+            btn.textContent = 'Reset Data';
+            btn.onclick = () => {
+                products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+                auditLogs = JSON.parse(JSON.stringify(DEFAULT_LOGS));
+                saveProducts();
+                saveLogs();
+                clearFilters();
+                closeConfirmModal();
+                renderAll();
+                showToast('Demo inventory restored successfully.', 'success');
+            };
+
+            document.getElementById('confirmModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        // ==========================================
+        // 6. CROSS-WEB CSV EXPORT & IMPORT
+        // ==========================================
+        function exportCSV() {
+            if (products.length === 0) {
+                showToast('No products available to export.', 'error');
+                return;
+            }
+
+            const headers = ['SKU', 'Product Name', 'Category', 'Unit Price', 'Current Stock', 'Reorder Level', 'Total Value', 'Status'];
+            const rows = products.map(p => {
+                const status = getStockStatus(p);
+                const totalVal = (p.price * p.stock).toFixed(2);
+                return [
+                    csvEscape(p.sku),
+                    csvEscape(p.name),
+                    csvEscape(p.category),
+                    p.price.toFixed(2),
+                    p.stock,
+                    p.reorderLevel,
+                    totalVal,
+                    status
+                ].join(',');
+            });
+
+            const csvContent = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `stockpulse_inventory_${dateStr}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('Inventory exported to CSV!', 'success');
+        }
+
+        function handleCSVImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const text = e.target.result;
+                    const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+                    if (lines.length < 2) {
+                        throw new Error('CSV file appears empty or missing data rows.');
+                    }
+
+                    // Parse header to identify column indices flexibly
+                    const headerCols = parseCSVLine(lines[0]).map(h => h.toLowerCase().trim());
+                    const skuIdx = headerCols.findIndex(h => h.includes('sku'));
+                    const nameIdx = headerCols.findIndex(h => h.includes('name') || h.includes('product'));
+                    const catIdx = headerCols.findIndex(h => h.includes('cat'));
+                    const priceIdx = headerCols.findIndex(h => h.includes('price'));
+                    const stockIdx = headerCols.findIndex(h => h.includes('stock') || h.includes('qty') || h.includes('quantity'));
+                    const reorderIdx = headerCols.findIndex(h => h.includes('reorder') || h.includes('threshold'));
+
+                    if (skuIdx === -1 || nameIdx === -1) {
+                        throw new Error('CSV must include at least "SKU" and "Product Name" columns.');
+                    }
+
+                    let importedCount = 0;
+                    let updatedCount = 0;
+
+                    for (let i = 1; i < lines.length; i++) {
+                        const cols = parseCSVLine(lines[i]);
+                        if (cols.length < 2) continue;
+
+                        const sku = (cols[skuIdx] || '').trim().toUpperCase();
+                        const name = (cols[nameIdx] || '').trim();
+                        if (!sku || !name) continue;
+
+                        const category = catIdx !== -1 && cols[catIdx] ? cols[catIdx].trim() : 'General';
+                        const price = priceIdx !== -1 ? Math.max(0, parseFloat(cols[priceIdx]) || 0) : 0;
+                        const stock = stockIdx !== -1 ? Math.max(0, parseInt(cols[stockIdx], 10) || 0) : 0;
+                        const reorderLevel = reorderIdx !== -1 ? Math.max(0, parseInt(cols[reorderIdx], 10) || 5) : 5;
+
+                        const existing = products.find(p => p.sku.toUpperCase() === sku);
+                        if (existing) {
+                            const delta = stock - existing.stock;
+                            existing.name = name;
+                            existing.category = category;
+                            existing.price = price;
+                            existing.stock = stock;
+                            existing.reorderLevel = reorderLevel;
+                            updatedCount++;
+                            if (delta !== 0) {
+                                addAuditLog(sku, name, 'ADJUST', delta, stock, 'Synced via CSV Import');
+                            }
+                        } else {
+                            products.push({
+                                id: 'p-' + Date.now() + '-' + i,
+                                sku,
+                                name,
+                                category,
+                                price,
+                                stock,
+                                reorderLevel
+                            });
+                            importedCount++;
+                            addAuditLog(sku, name, 'IN', stock, stock, 'Imported new item via CSV');
+                        }
+                    }
+
+                    saveProducts();
+                    renderAll();
+                    showToast(`CSV Import complete: ${importedCount} added, ${updatedCount} updated.`, 'success');
+                } catch (err) {
+                    showToast(err.message || 'Failed to parse CSV file.', 'error');
+                } finally {
+                    event.target.value = ''; // Reset input so same file can be re-selected
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // Robust CSV line parser handling quoted commas
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current);
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current);
+            return result;
+        }
+
+        function csvEscape(val) {
+            const str = String(val ?? '');
+            if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+                return `"${str.replace(/"/g, '""')}"`;
+            }
+            return str;
+        }
+
+        // ==========================================
+        // 7. UTILITIES & TOAST NOTIFICATIONS
+        // ==========================================
+        function formatCurrency(num) {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD'
+            }).format(num || 0);
+        }
+
+        function escapeHTML(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-800',
+                info: 'bg-slate-800 text-white border-slate-600'
+            };
+
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-octagon',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border-l-4 text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || icons.info}" class="w-4 h-4 shrink-0"></i>
+                <span class="flex-1">${escapeHTML(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // Initialize on DOM ready
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
